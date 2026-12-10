@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🏙️ 현대 도시 동물 생존 시뮬레이션</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; }
+  body {
+    background-color: #16191f;
+    color: #e6e6e6;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    padding: 16px;
+  }
+  .game-container {
+    width: 100%;
+    max-width: 680px;
+    background-color: #1e222a;
+    border-radius: 14px;
+    padding: 20px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .panel {
+    background-color: #282c34;
+    border-radius: 10px;
+    padding: 14px 18px;
+  }
+  .top-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .species-title { font-size: 1.25rem; font-weight: bold; color: #ffffff; }
+  .age-season { font-size: 0.95rem; color: #abb2bf; margin-top: 4px; }
+  .meta-info { font-size: 0.9rem; color: #98c379; text-align: right; }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 18px;
+  }
+  .stat-item { display: flex; flex-direction: column; gap: 5px; }
+  .stat-label { font-size: 0.9rem; font-weight: bold; color: #dcdfe4; display: flex; justify-content: space-between; }
+  .progress-bg {
+    width: 100%;
+    height: 16px;
+    background-color: #16191f;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    transition: width 0.25s ease;
+  }
+  .fill-hunger { background-color: #e5a93b; }
+  .fill-energy { background-color: #4caf50; }
+  .fill-trust { background-color: #e06c75; }
+  .fill-terr { background-color: #61afef; }
+
+  .log-box {
+    background-color: #13161b;
+    border-radius: 10px;
+    padding: 14px;
+    height: 260px;
+    overflow-y: auto;
+    font-size: 0.92rem;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    border: 1px solid #2c313c;
+  }
+  .log-turn { color: #61afef; font-weight: bold; margin-top: 6px; }
+  .log-special { color: #e5c07b; font-weight: bold; }
+  .log-choice { color: #c678dd; font-weight: bold; }
+  .log-ending { color: #98c379; font-weight: bold; font-size: 1rem; }
+
+  .choice-box {
+    background-color: #2c313c;
+    border: 1px solid #c678dd;
+    border-radius: 10px;
+    padding: 12px;
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .choice-box.active { display: flex; }
+  .choice-btn {
+    background-color: #3e4451;
+    color: #ffffff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 0.92rem;
+    font-weight: bold;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.15s;
+  }
+  .choice-btn:hover { background-color: #525969; }
+
+  .actions-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+  .action-btn {
+    border: none;
+    border-radius: 8px;
+    padding: 12px 6px;
+    font-size: 0.92rem;
+    font-weight: bold;
+    color: #1e222a;
+    cursor: pointer;
+    transition: transform 0.1s, opacity 0.15s;
+  }
+  .action-btn:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.08); }
+  .action-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-forage { background-color: #d19a66; }
+  .btn-human { background-color: #e06c75; }
+  .btn-terr { background-color: #61afef; }
+  .btn-rest { background-color: #98c379; }
+
+  .controls-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .speed-group { display: flex; align-items: center; gap: 6px; }
+  .speed-label { font-size: 0.9rem; font-weight: bold; color: #abb2bf; margin-right: 4px; }
+  .speed-btn {
+    background-color: #3e4451;
+    color: #ffffff;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 0.85rem;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  .speed-btn.active { background-color: #61afef; color: #1e222a; }
+  .restart-btn {
+    background-color: #c678dd;
+    color: #1e222a;
+    border: none;
+    border-radius: 6px;
+    padding: 7px 14px;
+    font-size: 0.88rem;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  .restart-btn:hover { filter: brightness(1.1); }
+
+  @media (max-width: 520px) {
+    .actions-grid { grid-template-columns: repeat(2, 1fr); }
+    .stats-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="game-container">
+  <!-- 상단 정보 -->
+  <div class="panel top-header">
+    <div>
+      <div class="species-title" id="lblSpecies">🐾 종족: -</div>
+      <div class="age-season" id="lblAgeSeason">🎂 나이: - | 🌸 봄</div>
+    </div>
+    <div class="meta-info" id="lblMeta">⏱️ 0분 0초 | ⭐ 특수 경험: 0회</div>
+  </div>
+
+  <!-- 상태바 -->
+  <div class="panel stats-grid">
+    <div class="stat-item">
+      <div class="stat-label"><span>🍖 포만감</span><span id="valHunger">0/100</span></div>
+      <div class="progress-bg"><div class="progress-fill fill-hunger" id="barHunger"></div></div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-label"><span>⚡ 체력</span><span id="valEnergy">0/100</span></div>
+      <div class="progress-bg"><div class="progress-fill fill-energy" id="barEnergy"></div></div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-label"><span>❤️ 인간 호감도</span><span id="valTrust">0/100</span></div>
+      <div class="progress-bg"><div class="progress-fill fill-trust" id="barTrust"></div></div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-label"><span>👑 영역 지배력</span><span id="valTerr">0/100</span></div>
+      <div class="progress-bg"><div class="progress-fill fill-terr" id="barTerr"></div></div>
+    </div>
+  </div>
+
+  <!-- 로그 창 -->
+  <div class="log-box" id="logBox"></div>
+
+  <!-- 분기 선택지 -->
+  <div class="choice-box" id="choiceBox">
+    <button class="choice-btn" id="btnChoice1">선택 1</button>
+    <button class="choice-btn" id="btnChoice2">선택 2</button>
+  </div>
+
+  <!-- 행동 버튼 -->
+  <div class="actions-grid">
+    <button class="action-btn btn-forage" id="btnForage" onclick="executeTurn('forage')">🔍 먹이 찾기</button>
+    <button class="action-btn btn-human" id="btnHuman" onclick="executeTurn('human')">👀 인간 다가가기</button>
+    <button class="action-btn btn-terr" id="btnTerr" onclick="executeTurn('territory')">🔥 영역 넓히기</button>
+    <button class="action-btn btn-rest" id="btnRest" onclick="executeTurn('rest')">💤 안전 휴식</button>
+  </div>
+
+  <!-- 하단 배속 & 재시작 -->
+  <div class="panel controls-bar">
+    <div class="speed-group">
+      <span class="speed-label">⚡ 배속:</span>
+      <button class="speed-btn active" id="sp1" onclick="setSpeed(1)">1x (수동)</button>
+      <button class="speed-btn" id="sp2" onclick="setSpeed(2)">2x (자동)</button>
+      <button class="speed-btn" id="sp4" onclick="setSpeed(4)">4x (초고속)</button>
+    </div>
+    <button class="restart-btn" onclick="startNewGame()">🎲 새 동물로 환생하기</button>
+  </div>
+</div>
+
+<script>
+const ANIMAL_POOL = [
+  { name: "길고양이", maxMonths: 36, humanBonus: 15, foodBonus: 5, terrBonus: 5 },
+  { name: "유기견",   maxMonths: 48, humanBonus: 20, foodBonus: 0, terrBonus: 10 },
+  { name: "까마귀",   maxMonths: 60, humanBonus: -5, foodBonus: 15, terrBonus: 15 },
+  { name: "라쿤",     maxMonths: 42, humanBonus: 0,  foodBonus: 20, terrBonus: 5 },
+  { name: "비둘기",   maxMonths: 24, humanBonus: 5,  foodBonus: 15, terrBonus: -5 }
+];
+
+let state = {};
+let autoTimer = null;
+let clockTimer = null;
+
+function randInt(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function clamp(val) {
+  return Math.max(0, Math.min(100, val));
+}
+
+function appendLog(text, className = "") {
+  const box = document.getElementById("logBox");
+  const div = document.createElement("div");
+  if (className) div.className = className;
+  div.textContent = text;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+
+function clearLog() {
+  document.getElementById("logBox").innerHTML = "";
+}
+
+function getSeason(months) {
+  const m = ((months - 1) % 12) + 1;
+  if (m <= 3) return "🌸 봄";
+  if (m <= 6) return "☀️ 여름";
+  if (m <= 9) return "🍂 가을";
+  return "❄️ 겨울";
+}
+
+function getAgeStr(months) {
+  return `${Math.floor(months / 12)}살 ${months % 12}개월`;
+}
+
+function getPlaytimeStr() {
+  const elapsed = Math.floor((Date.now() - state.startTime) / 1000);
+  return `${Math.floor(elapsed / 60)}분 ${elapsed % 60}초`;
+}
+
+function getSpeciesEvents(type) {
+  const map = {
+    "길고양이": [
+      () => { appendLog("🐈 [고유] 단골 캣맘에게 '츄르'를 얻어먹었습니다! (포만감 +25, 호감도 +15)", "log-special"); state.hunger += 25; state.humanTrust += 15; },
+      () => { appendLog("🚗 [고유] 갓 주차된 따뜻한 자동차 보닛 위에서 꿀잠을 잤습니다. (체력 +25)", "log-special"); state.energy += 25; },
+      () => { appendLog("🏙️ [고유] 빌라 옥상 담벼락을 누비며 야경을 감상했습니다. (체력 +15, 영역 +10)", "log-special"); state.energy += 15; state.territory += 10; }
+    ],
+    "유기견": [
+      () => { appendLog("🐕 [고유] 산책 나온 리트리버 보호자가 간식을 나눠주었습니다! (포만감 +20, 호감도 +20)", "log-special"); state.hunger += 20; state.humanTrust += 20; },
+      () => { appendLog("👃 [고유] 뛰어난 후각으로 수풀 속 소시지를 찾아냈습니다! (포만감 +30)", "log-special"); state.hunger += 30; },
+      () => { appendLog("🪑 [고유] 벤치에 앉은 행인이 다가와 한참 쓰다듬어 주었습니다. (호감도 +18, 체력 +10)", "log-special"); state.humanTrust += 18; state.energy += 10; }
+    ],
+    "까마귀": [
+      () => { appendLog("💍 [고유] 반짝이는 은반지와 동전을 주워 비밀 둥지에 숨겼습니다!", "log-special"); },
+      () => { appendLog("🦅 [고유] 전봇대 위에서 도시를 내려다보며 경쟁자들의 빈틈을 파악했습니다. (영역 +20)", "log-special"); state.territory += 20; },
+      () => { appendLog("🗝️ [고유] 반짝이는 물건으로 다른 동물들과 정보를 거래했습니다! (영역 +15, 포만감 +15)", "log-special"); state.territory += 15; state.hunger += 15; }
+    ],
+    "라쿤": [
+      () => { appendLog("🦝 [고유] 밤에 편의점 뒷문을 손재주로 열고 들어가 만찬을 즐겼습니다! (포만감 +40, 영역 +10)", "log-special"); state.hunger += 40; state.territory += 10; },
+      () => { appendLog("💧 [고유] 공원 분수대에서 음식을 깨끗이 씻어 먹었습니다. (체력 +20, 포만감 +10)", "log-special"); state.energy += 20; state.hunger += 10; },
+      () => { appendLog("🗑️ [고유] 잠긴 음식물 쓰레기통 뚜껑을 앞발로 열었습니다! (포만감 +28)", "log-special"); state.hunger += 28; }
+    ],
+    "비둘기": [
+      () => { appendLog("🍞 [고유] 광장 할아버지가 식빵 한 봉지를 뿌려주셨습니다! (포만감 +30, 호감도 +10)", "log-special"); state.hunger += 30; state.humanTrust += 10; },
+      () => { appendLog("🕊️ [고유] 비둘기 무리 속에 완벽히 위장해 푹 쉬었습니다. (체력 +25)", "log-special"); state.energy += 25; },
+      () => { appendLog("🗿 [고유] 광장 동상 머리 위에 자리 잡고 구역을 과시했습니다. (영역 +15)", "log-special"); state.territory += 15; }
+    ]
+  };
+  return map[type];
+}
+
+const CHOICE_EVENTS = [
+  {
+    prompt: "배고픈 다른 길동물이 맛있는 음식을 발견하고 망설이고 있습니다.",
+    opt1: "1. 같이 나눠 먹는다 (포만감 +15, 호감도 +10, 체력 +10)",
+    fn1: () => { state.hunger += 15; state.humanTrust += 10; state.energy += 10; appendLog("🤝 다정하게 음식을 나누며 따뜻한 유대감을 쌓았습니다."); },
+    opt2: "2. 잽싸게 혼자 차지한다 (포만감 +30, 영역 +10)",
+    fn2: () => { state.hunger += 30; state.territory += 10; appendLog("😈 혼자 음식을 차지해 배를 든든히 채웠습니다!"); }
+  },
+  {
+    prompt: "갑자기 차가운 소나기가 쏟아집니다!",
+    opt1: "1. 상가 처마 밑에서 비를 피한다 (체력 +10, 호감도 -5)",
+    fn1: () => { state.energy += 10; state.humanTrust -= 5; appendLog("☔ 처마 밑에서 비를 피하며 체력을 아꼈습니다."); },
+    opt2: "2. 빗속을 뚫고 구역을 순찰한다 (체력 -18, 영역 +12)",
+    fn2: () => { state.energy -= 18; state.territory += 12; appendLog("🌧️ 비에 젖었지만 끝까지 구역을 지켜냈습니다!"); }
+  },
+  {
+    prompt: "골목 구석에 포근한 담요가 깔린 상자가 놓여 있습니다.",
+    opt1: "1. 조심스럽게 들어가 쉬어본다 (호감도 +18, 체력 +12)",
+    fn1: () => { state.humanTrust += 18; state.energy += 12; appendLog("📦 따뜻한 담요 위에서 오랜만에 안락함을 느꼈습니다."); },
+    opt2: "2. 경계하며 그냥 지나친다 (체력 -10)",
+    fn2: () => { state.energy -= 10; appendLog("👀 경계심을 늦추지 않고 조용히 자리를 떴습니다."); }
+  }
+];
+
+function startNewGame() {
+  clearInterval(autoTimer);
+  clearInterval(clockTimer);
+  autoTimer = null;
+
+  const chosen = ANIMAL_POOL[randInt(0, ANIMAL_POOL.length - 1)];
+  state = {
+    animal: chosen,
+    ageMonths: 2,
+    hunger: 75,
+    energy: 85,
+    humanTrust: 15,
+    territory: 10,
+    specialCount: 0,
+    speed: 1,
+    isAlive: true,
+    awaitingChoice: false,
+    startTime: Date.now(),
+    availSpeciesIdx: [0, 1, 2],
+    availChoiceIdx: [0, 1, 2]
+  };
+
+  document.getElementById("choiceBox").classList.remove("active");
+  setActionButtons(true);
+  clearLog();
+
+  appendLog(`🎲 운명의 수레바퀴가 멈췄습니다! 당신은 현대 도시의 '${chosen.name}'(으)로 태어났습니다.`, "log-special");
+  appendLog(`💡 길거리 평균 기대 수명: 약 ${Math.floor(chosen.maxMonths / 12)}년 (${chosen.maxMonths}개월)\n`);
+
+  setSpeed(1);
+  updateUI();
+
+  clockTimer = setInterval(() => {
+    if (state.isAlive) {
+      document.getElementById("lblMeta").textContent = `⏱️ ${getPlaytimeStr()} | ⭐ 특수 경험: ${state.specialCount}회`;
+    }
+  }, 1000);
+}
+
+function setActionButtons(enabled) {
+  ["btnForage", "btnHuman", "btnTerr", "btnRest"].forEach(id => {
+    document.getElementById(id).disabled = !enabled;
+  });
+}
+
+function setSpeed(sp) {
+  state.speed = sp;
+  [1, 2, 4].forEach(s => {
+    document.getElementById(`sp${s}`).classList.toggle("active", s === sp);
+  });
+
+  clearInterval(autoTimer);
+  autoTimer = null;
+
+  if (state.isAlive && !state.awaitingChoice && sp > 1) {
+    const delay = sp === 2 ? 850 : 350;
+    autoTimer = setInterval(runAutoTurn, delay);
+  }
+}
+
+function runAutoTurn() {
+  if (!state.isAlive || state.awaitingChoice || state.speed <= 1) {
+    clearInterval(autoTimer);
+    return;
+  }
+  if (state.energy <= 25) executeTurn("rest");
+  else if (state.hunger <= 30) executeTurn("forage");
+  else if (state.humanTrust >= 70 && state.territory < 70) executeTurn("territory");
+  else {
+    const picks = ["forage", "human", "territory"];
+    executeTurn(picks[randInt(0, 2)]);
+  }
+}
+
+function updateUI() {
+  state.hunger = clamp(state.hunger);
+  state.energy = clamp(state.energy);
+  state.humanTrust = clamp(state.humanTrust);
+  state.territory = clamp(state.territory);
+
+  document.getElementById("lblSpecies").textContent =
+    `🐾 종족: ${state.animal.name} (기대 수명 약 ${Math.floor(state.animal.maxMonths / 12)}년)`;
+  document.getElementById("lblAgeSeason").textContent =
+    `🎂 나이: ${getAgeStr(state.ageMonths)}  |  ${getSeason(state.ageMonths)}`;
+  document.getElementById("lblMeta").textContent =
+    `⏱️ ${getPlaytimeStr()}  |  ⭐ 특수 경험: ${state.specialCount}회`;
+
+  document.getElementById("valHunger").textContent = `${state.hunger}/100`;
+  document.getElementById("barHunger").style.width = `${state.hunger}%`;
+
+  document.getElementById("valEnergy").textContent = `${state.energy}/100`;
+  document.getElementById("barEnergy").style.width = `${state.energy}%`;
+
+  document.getElementById("valTrust").textContent = `${state.humanTrust}/100`;
+  document.getElementById("barTrust").style.width = `${state.humanTrust}%`;
+
+  document.getElementById("valTerr").textContent = `${state.territory}/100`;
+  document.getElementById("barTerr").style.width = `${state.territory}%`;
+}
+
+function executeTurn(action) {
+  if (!state.isAlive || state.awaitingChoice) return;
+
+  appendLog(`--- [${getAgeStr(state.ageMonths)} / ${getSeason(state.ageMonths)}] ---`, "log-turn");
+
+  if (action === "forage") {
+    const roll = randInt(1, 100) + state.animal.foodBonus;
+    if (roll >= 80) {
+      state.hunger += 35; state.energy -= 10;
+      appendLog("🎉 식당 뒷문에서 신선한 잔반을 발견했습니다! (포만감 +35, 체력 -10)");
+    } else if (roll >= 40) {
+      state.hunger += 22; state.energy -= 12;
+      appendLog("✨ 편의점 근처에서 먹을 만한 음식을 주웠습니다. (포만감 +22, 체력 -12)");
+    } else if (roll >= 20) {
+      state.energy -= 15;
+      appendLog("💨 먹이를 찾지 못하고 허탕을 쳤습니다. (체력 -15)");
+    } else {
+      state.energy -= 25;
+      appendLog("🚨 다른 동물에게 쫓겨 도망쳤습니다! (체력 -25)");
+    }
+  } else if (action === "human") {
+    const roll = randInt(1, 100) + state.animal.humanBonus;
+    if (roll >= 50) {
+      const tGain = randInt(18, 28);
+      const hGain = randInt(10, 20);
+      state.humanTrust += tGain; state.hunger += hGain; state.energy -= 8;
+      appendLog(`🥰 다정한 인간이 간식을 건네며 쓰다듬어 줍니다! (호감도 +${tGain}, 포만감 +${hGain})`);
+    } else {
+      state.humanTrust -= 10; state.energy -= 18;
+      appendLog("😨 경계심 많은 인간이 소리를 지르며 쫓아냅니다! (호감도 -10, 체력 -18)");
+    }
+  } else if (action === "territory") {
+    if (state.energy < 20) {
+      state.territory -= 10; state.energy -= 10;
+      appendLog("⚠️ 체력이 부족해 영역 다툼에서 밀려났습니다. (영역 -10, 체력 -10)");
+    } else {
+      const gain = randInt(18, 28) + Math.max(0, Math.floor(state.animal.terrBonus / 2));
+      state.territory += gain; state.energy -= 20; state.hunger -= 12;
+      appendLog(`👑 구역을 순찰하며 영역을 넓혔습니다! (영역 +${gain}, 체력 -20, 포만감 -12)`);
+    }
+  } else if (action === "rest") {
+    const gain = randInt(35, 50);
+    state.energy += gain; state.hunger -= 12;
+    appendLog(`💤 따뜻한 은신처에서 푹 쉬었습니다. (체력 +${gain}, 포만감 -12)`);
+  }
+
+  updateUI();
+
+  // 40% 확률로 종족 고유 이벤트 (중복 방지 순환)
+  if (Math.random() <= 0.40) {
+    if (state.availSpeciesIdx.length === 0) {
+      state.availSpeciesIdx = [0, 1, 2];
+      appendLog("🔄 [고유 이벤트 사이클이 초기화되었습니다]");
+    }
+    const pickPos = randInt(0, state.availSpeciesIdx.length - 1);
+    const evIdx = state.availSpeciesIdx.splice(pickPos, 1)[0];
+    getSpeciesEvents(state.animal.name)[evIdx]();
+    state.specialCount += 1;
+    updateUI();
+  }
+
+  // 25% 확률로 선택지 분기 이벤트 (중복 방지 순환)
+  if (state.isAlive && Math.random() <= 0.25) {
+    triggerChoiceEvent();
+    return;
+  }
+
+  finishTurn();
+}
+
+function triggerChoiceEvent() {
+  if (state.availChoiceIdx.length === 0) {
+    state.availChoiceIdx = [0, 1, 2];
+  }
+  const pickPos = randInt(0, state.availChoiceIdx.length - 1);
+  const cIdx = state.availChoiceIdx.splice(pickPos, 1)[0];
+  const ev = CHOICE_EVENTS[cIdx];
+
+  state.awaitingChoice = true;
+  if (state.speed > 1) setSpeed(1);
+  setActionButtons(false);
+
+  appendLog(`\n🔀 [선택 이벤트] ${ev.prompt}`, "log-choice");
+
+  const box = document.getElementById("choiceBox");
+  const b1 = document.getElementById("btnChoice1");
+  const b2 = document.getElementById("btnChoice2");
+
+  b1.textContent = ev.opt1;
+  b2.textContent = ev.opt2;
+
+  b1.onclick = () => resolveChoice(ev.fn1);
+  b2.onclick = () => resolveChoice(ev.fn2);
+
+  box.classList.add("active");
+}
+
+function resolveChoice(fn) {
+  document.getElementById("choiceBox").classList.remove("active");
+  state.awaitingChoice = false;
+  fn();
+  updateUI();
+  setActionButtons(true);
+  finishTurn();
+}
+
+function finishTurn() {
+  checkEndings();
+  if (state.isAlive) {
+    state.ageMonths += 1;
+    const hungerLoss = getSeason(state.ageMonths).includes("겨울") ? 8 : 6;
+    state.hunger -= hungerLoss;
+    updateUI();
+    checkEndings();
+  }
+}
+
+function checkEndings() {
+  if (!state.isAlive) return;
+
+  let ending = null;
+  if (state.hunger <= 0) {
+    ending = `💀 [엔딩 1: 배고픈 겨울] ${getAgeStr(state.ageMonths)}의 나이로 먹이를 찾지 못해 눈을 감았습니다.`;
+  } else if (state.energy <= 0) {
+    ending = `💀 [엔딩 2: 지쳐버린 발걸음] 가혹한 도시 생활 끝에 ${getAgeStr(state.ageMonths)}에 탈진했습니다.`;
+  } else if (state.humanTrust >= 100 && state.territory >= 70) {
+    ending = `🌟 [히든 엔딩 3: 골목의 수호신] 인간과 동물 모두에게 사랑받는 전설의 ${state.animal.name}가 되었습니다!`;
+  } else if (state.specialCount >= 4 && state.territory >= 80) {
+    ending = `💎 [히든 엔딩 4: 도시의 괴도] 수많은 경험과 영역을 거머쥔 도시의 전설이 되었습니다!`;
+  } else if (state.humanTrust >= 100) {
+    if (state.ageMonths >= Math.floor(state.animal.maxMonths / 2)) {
+      ending = `🏡 [엔딩 5: 황혼의 안식처] ${getAgeStr(state.ageMonths)}의 나이에 따뜻한 가족의 품에 안겼습니다.`;
+    } else {
+      ending = `🎀 [엔딩 6: 행운의 입양] 어린 나이에 다정한 주인을 만나 새 삶을 시작했습니다!`;
+    }
+  } else if (state.territory >= 100) {
+    ending = `👑 [엔딩 7: 뒷골목의 제왕] ${getAgeStr(state.ageMonths)}에 도시의 모든 구역을 제패했습니다!`;
+  } else if (state.ageMonths >= state.animal.maxMonths) {
+    ending = `🌅 [엔딩 8: 천수를 누린 방랑자] 기대 수명(${Math.floor(state.animal.maxMonths / 12)}년)을 채우고 평화롭게 눈을 감았습니다.`;
+  }
+
+  if (ending) {
+    state.isAlive = false;
+    clearInterval(autoTimer);
+    clearInterval(clockTimer);
+    setActionButtons(false);
+
+    appendLog("\n==========================================");
+    appendLog(ending, "log-ending");
+    appendLog(`📊 최종 기록 | ${state.animal.name} | 생존: ${getAgeStr(state.ageMonths)} | 플레이: ${getPlaytimeStr()}`, "log-ending");
+    appendLog("==========================================");
+  }
+}
+
+window.onload = startNewGame;
+</script>
+</body>
+</html>
